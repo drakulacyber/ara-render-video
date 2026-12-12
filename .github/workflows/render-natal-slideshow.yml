@@ -1,0 +1,67 @@
+name: Render Natal Slideshow 4 Platform
+
+# Foto produk Natal (mis. dress marun) -> slideshow vertikal 4 platform.
+# Tanpa teks/harga/subtitle/musik bawaan. Zoom kecil hanya foto produk,
+# bukan wajah/karakter. Hasil VIDEO_READY untuk persetujuan, bukan posting.
+on:
+  workflow_dispatch:
+    inputs:
+      image_urls:
+        description: "URL foto https dipisah koma (bukan link rahasia/login)"
+        required: true
+        type: string
+      base_name:
+        description: "Nama dasar, mis. 2026-12-12_dress-marun-natal"
+        required: true
+        default: "dress-marun-natal"
+        type: string
+      seconds_per_image:
+        description: "Detik per foto"
+        required: true
+        default: "3"
+        type: string
+      snow:
+        description: "Efek salju sintetis ringan"
+        required: true
+        default: "1"
+        type: choice
+        options: ["1", "0"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-natal-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        platform: [tiktok, ig, fb, threads]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pasang FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Render Natal ${{ matrix.platform }}
+        env:
+          IMAGE_URLS: ${{ inputs.image_urls }}
+          OUTPUT_NAME: ${{ inputs.base_name }}_${{ matrix.platform }}.mp4
+          SECONDS_PER_IMAGE: ${{ inputs.seconds_per_image }}
+          SNOW: ${{ inputs.snow }}
+        run: bash scripts/natal-slideshow.sh
+      - name: QC frame 1 fps
+        run: bash scripts/qc-frames.sh "output/${{ inputs.base_name }}_${{ matrix.platform }}.mp4" "output/qc-${{ matrix.platform }}"
+      - name: Unggah hasil + QC
+        uses: actions/upload-artifact@v4
+        with:
+          name: natal-${{ matrix.platform }}
+          path: output/
+          retention-days: 3
+          if-no-files-found: error

@@ -1,0 +1,115 @@
+name: Render Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      input_url:
+        description: "URL langsung file video sumber (https, bisa diunduh tanpa login)"
+        required: true
+        type: string
+      output_name:
+        description: "Nama file hasil"
+        required: true
+        default: "hasil-render.mp4"
+        type: string
+      width:
+        description: "Lebar hasil (px)"
+        required: true
+        default: "1080"
+        type: string
+      height:
+        description: "Tinggi hasil (px)"
+        required: true
+        default: "1920"
+        type: string
+      fps:
+        description: "FPS hasil"
+        required: true
+        default: "30"
+        type: string
+      mode:
+        description: "pad = utuh + latar hitam, crop = penuh terpotong"
+        required: true
+        default: "pad"
+        type: choice
+        options:
+          - pad
+          - crop
+      crf:
+        description: "Kualitas x264 (makin kecil makin bagus, 16-23)"
+        required: true
+        default: "18"
+        type: string
+      preset:
+        description: "Preset x264"
+        required: true
+        default: "medium"
+        type: choice
+        options:
+          - ultrafast
+          - veryfast
+          - fast
+          - medium
+          - slow
+      start_seconds:
+        description: "Mulai dari detik ke- (kosong = dari awal)"
+        required: false
+        default: ""
+        type: string
+      duration_seconds:
+        description: "Durasi hasil detik (kosong = sampai habis)"
+        required: false
+        default: ""
+        type: string
+      audio:
+        description: "Audio hasil"
+        required: true
+        default: "keep"
+        type: choice
+        options:
+          - keep
+          - mute
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Ambil kode repo
+        uses: actions/checkout@v4
+
+      - name: Pasang FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -1
+
+      - name: Render video
+        env:
+          INPUT_URL: ${{ inputs.input_url }}
+          OUTPUT_NAME: ${{ inputs.output_name }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+          FPS: ${{ inputs.fps }}
+          MODE: ${{ inputs.mode }}
+          CRF: ${{ inputs.crf }}
+          PRESET: ${{ inputs.preset }}
+          START_SECONDS: ${{ inputs.start_seconds }}
+          DURATION_SECONDS: ${{ inputs.duration_seconds }}
+          AUDIO: ${{ inputs.audio }}
+        run: bash scripts/render.sh
+
+      - name: Unggah hasil render
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-render
+          path: output/
+          retention-days: 3
+          if-no-files-found: error

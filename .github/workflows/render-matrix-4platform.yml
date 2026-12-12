@@ -1,0 +1,80 @@
+name: Render Matrix 4 Platform
+
+# Satu video sumber -> 4 hasil paralel (TikTok/IG/FB/Threads), semua 9:16.
+# Tanpa teks/harga/subtitle dibakar. Hasil VIDEO_READY, bukan posting otomatis.
+on:
+  workflow_dispatch:
+    inputs:
+      input_url:
+        description: "URL langsung video sumber (https, tanpa login, bukan link rahasia)"
+        required: true
+        type: string
+      base_name:
+        description: "Nama dasar, mis. 2026-12-12_dress-marun-natal"
+        required: true
+        default: "video-produk"
+        type: string
+      duration_seconds:
+        description: "Durasi detik (kosong = sampai habis)"
+        required: false
+        default: ""
+        type: string
+      audio:
+        description: "keep = audio sumber, mute = senyap (fashion Shopee: mute)"
+        required: true
+        default: "mute"
+        type: choice
+        options: [mute, keep]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-matrix-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - platform: tiktok
+            crf: "18"
+          - platform: ig
+            crf: "18"
+          - platform: fb
+            crf: "20"
+          - platform: threads
+            crf: "20"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pasang FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Render ${{ matrix.platform }}
+        env:
+          INPUT_URL: ${{ inputs.input_url }}
+          OUTPUT_NAME: ${{ inputs.base_name }}_${{ matrix.platform }}.mp4
+          WIDTH: "1080"
+          HEIGHT: "1920"
+          FPS: "30"
+          MODE: crop
+          CRF: ${{ matrix.crf }}
+          PRESET: medium
+          DURATION_SECONDS: ${{ inputs.duration_seconds }}
+          AUDIO: ${{ inputs.audio }}
+        run: bash scripts/render.sh
+      - name: QC frame 1 fps
+        run: bash scripts/qc-frames.sh "output/${{ inputs.base_name }}_${{ matrix.platform }}.mp4" "output/qc-${{ matrix.platform }}"
+      - name: Unggah hasil + QC
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ matrix.platform }}
+          path: output/
+          retention-days: 3
+          if-no-files-found: error
